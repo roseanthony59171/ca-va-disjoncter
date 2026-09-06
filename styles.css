@@ -427,16 +427,22 @@ hr.sep{ border:none; border-top:1px solid var(--line); margin:2px 0; }
   font-family: var(--police-mono); font-weight:500; font-size:9.5px; letter-spacing:0.1em; text-transform:uppercase;
   color: var(--ink-soft); margin-bottom:1px;
 }
-.doc, .doc-edit{
+.doc-edit{
   display:flex; align-items:flex-start; gap:10px; width:100%; text-align:left;
   padding:9px 12px; border-radius:8px; border:1px solid var(--line);
   background: var(--surface-2); font-size:13.5px; color: var(--ink);
 }
-.doc{ all:unset; box-sizing:border-box; display:flex; align-items:flex-start; gap:10px;
+/* Un document se lit sur deux niveaux : son nom, puis ce qu'on peut
+   en faire. Deux gestes séparés valent mieux qu'un seul ambigu —
+   sur iPhone, « ouvrir » ne permet pas de conserver le fichier. */
+.doc{
+  box-sizing:border-box; display:flex; flex-direction:column; gap:7px;
   width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--line);
-  background: var(--surface-2); font-size:13.5px; cursor:pointer; text-align:left; }
-.doc:hover{ border-color: var(--accent); background: var(--accent-soft); }
-.doc[disabled]{ opacity:0.5; cursor:progress; }
+  background: var(--surface-2); font-size:13.5px; color: var(--ink); text-align:left;
+}
+.doc-tete{ display:flex; align-items:flex-start; gap:10px; }
+.doc-actions{ display:flex; gap:6px; flex-wrap:wrap; padding-left:26px; }
+.doc-actions .btn{ padding:4px 10px; font-size:12px; }
 .doc-ic{ font-size:16px; flex:none; line-height:1.45; }
 /* Le nom du fichier passe à la ligne plutôt que d'être coupé : sur un
    téléphone, « Le simple allumage avec… » ne dit pas de quel document
@@ -589,6 +595,10 @@ dialog.modal::backdrop{ background: rgba(0,0,0,0.45); backdrop-filter: blur(2px)
 }
 .loader[hidden]{ display:none; }
 
+/* Le bouton ☰ et le voile n'existent que sur petit écran. */
+.rail-bascule{ display:none; }
+.voile{ display:none; }
+
 @media (max-width: 820px){
   .rail{ width:66px; padding:16px 8px 14px; gap:14px; }
   .brand-name, .brand-sub, .moi-txt, .rail-version,
@@ -604,6 +614,44 @@ dialog.modal::backdrop{ background: rgba(0,0,0,0.45); backdrop-filter: blur(2px)
   .brand, .moi{ justify-content:center; padding:6px; }
   .moi{ background:transparent; border:none; }
   nav.tabs button{ justify-content:center; }
+
+  /* ---- le bandeau se déplie pour montrer les intitulés en entier ----
+     Neuf rubriques réduites à deux lettres, ce n'est pas un menu :
+     c'est une devinette. Le bouton ☰ rend les mots visibles. */
+  .rail-bascule{
+    display:flex; align-items:center; justify-content:center;
+    flex:none; width:38px; height:38px; align-self:center;
+    border:1px solid var(--rail-line, rgba(255,255,255,.14));
+    border-radius:9px; background:transparent; color: var(--rail-ink);
+    font-size:16px; line-height:1; cursor:pointer;
+  }
+  .rail-bascule:hover{ background: rgba(255,255,255,.08); }
+
+  .rail.ouvert{
+    position:fixed; top:0; left:0; z-index:40;
+    width:min(264px, 84vw); padding:16px 12px 14px;
+    box-shadow: 0 0 40px rgba(0,0,0,.45);
+  }
+  .rail.ouvert .brand-name,
+  .rail.ouvert .brand-sub,
+  .rail.ouvert .moi-txt,
+  .rail.ouvert .rail-version{ display:block; }
+  .rail.ouvert nav.tabs button span.label{ display:inline; }
+  .rail.ouvert .nav-sect{ display:block; }
+  .rail.ouvert .brand, .rail.ouvert .moi{ justify-content:flex-start; padding:8px; }
+  .rail.ouvert .moi{ background: rgba(255,255,255,.06); }
+  .rail.ouvert nav.tabs button{ justify-content:flex-start; }
+  .rail.ouvert .rail-bascule{ align-self:flex-end; }
+  .rail.ouvert #nav-rubriques button .ic{ display:inline-flex; }
+  .rail.ouvert #nav-rubriques button .sigle{ display:none; }
+  .rail.ouvert .logout{ font-size:13px; padding:10px 12px; }
+  .rail.ouvert .logout::before{ content:none; }
+
+  .voile{
+    display:block; position:fixed; inset:0; z-index:39;
+    background: rgba(0,0,0,.45);
+  }
+  .voile[hidden]{ display:none; }
   .logout{ font-size:0; padding:10px 0; }
   .logout::before{ content:"⏻"; font-size:15px; }
   .content{ padding:18px 16px 50px; }

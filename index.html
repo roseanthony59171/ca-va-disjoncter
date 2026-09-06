@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 
@@ -36,7 +36,7 @@
     <div class="gate-head">
       <img class="gate-logo" src="logo.png" alt="Ça va disjoncter !" width="569" height="589">
       <p class="gate-sub">Plateforme pédagogique · Électricité domotique</p>
-      <p class="gate-version">Version 16</p>
+      <p class="gate-version">Version 17</p>
     </div>
 
     <!-- première installation : aucun compte n'existe encore -->
@@ -95,7 +95,12 @@
 
 <!-- ===================== application ===================== -->
 <div class="app" id="app" hidden>
-  <aside class="rail">
+  <div class="voile" id="voile" hidden></div>
+  <aside class="rail" id="rail">
+    <button type="button" class="rail-bascule" id="btn-menu"
+            aria-expanded="false" aria-controls="nav"
+            aria-label="Afficher les intitulés du menu"
+            title="Afficher les intitulés du menu">☰</button>
     <div class="brand">
       <div class="brand-mark"><img src="logo-icone.png" alt="" width="512" height="512"></div>
       <div>
@@ -132,7 +137,7 @@
 
     <div class="rail-foot">
       <button type="button" class="logout" id="btn-logout">Déconnexion</button>
-      <div class="rail-version">Version 16</div>
+      <div class="rail-version">Version 17</div>
     </div>
   </aside>
 
@@ -303,7 +308,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="config.js?v=16"></script>
-<script type="module" src="app.js?v=16"></script>
+<script src="config.js?v=17"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

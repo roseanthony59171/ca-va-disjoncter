@@ -370,11 +370,26 @@ async function retirerFichiers(chemins) {
 }
 
 /** Ouvre un document dans un nouvel onglet, via un lien temporaire signé. */
-async function ouvrirFichier(chemin, bouton) {
+/**
+ * Ouvre un fichier, ou le télécharge quand on le demande.
+ *
+ * La distinction compte surtout sur iPhone et iPad : un PDF ouvert
+ * dans le navigateur y reste, et l'apprenant ne sait pas comment le
+ * garder. En demandant le téléchargement à Supabase, le fichier
+ * arrive avec une en-tête « attachment » et l'appareil propose de
+ * l'enregistrer ou de le partager.
+ */
+async function ouvrirFichier(chemin, bouton, options) {
+  const { telecharger = false, nom = "" } = options || {};
   const avant = bouton ? bouton.textContent : null;
-  if (bouton) bouton.disabled = true;
-  const { data, error } = await sb.storage.from(SEAU).createSignedUrl(chemin, 3600);
-  if (bouton) { bouton.disabled = false; if (avant) bouton.textContent = avant; }
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = telecharger ? "…" : "…";
+  }
+  const reglages = telecharger && nom ? { download: nom } : undefined;
+  const { data, error } = await sb.storage.from(SEAU)
+    .createSignedUrl(chemin, 3600, reglages);
+  if (bouton) { bouton.disabled = false; if (avant !== null) bouton.textContent = avant; }
   if (error || !data) return toast(messageErreur(error || new Error("Fichier introuvable")), "erreur");
   window.open(data.signedUrl, "_blank", "noopener");
 }
@@ -391,10 +406,11 @@ function listeDocuments(docs, etiquette) {
     wrap.append(t);
   }
   docs.forEach((d) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "doc";
-    b.title = "Ouvrir " + d.nom;
+    const ligne = document.createElement("div");
+    ligne.className = "doc";
+
+    const tete = document.createElement("div");
+    tete.className = "doc-tete";
     const ic = document.createElement("span");
     ic.className = "doc-ic";
     ic.textContent = iconeFichier(d.nom);
@@ -404,9 +420,30 @@ function listeDocuments(docs, etiquette) {
     const t = document.createElement("span");
     t.className = "doc-taille";
     t.textContent = poids(d.taille);
-    b.append(ic, nom, t);
-    b.onclick = () => ouvrirFichier(d.chemin, b);
-    wrap.append(b);
+    tete.append(ic, nom, t);
+
+    // Deux gestes distincts plutôt qu'un seul ambigu : sur iPhone,
+    // « ouvrir » laisse le document dans le navigateur et l'apprenant
+    // ne sait pas comment le conserver.
+    const actions = document.createElement("div");
+    actions.className = "doc-actions";
+    const bOuvrir = document.createElement("button");
+    bOuvrir.type = "button";
+    bOuvrir.className = "btn btn-ghost btn-sm";
+    bOuvrir.textContent = "Ouvrir";
+    bOuvrir.title = "Ouvrir " + d.nom;
+    bOuvrir.onclick = () => ouvrirFichier(d.chemin, bOuvrir);
+    const bCharger = document.createElement("button");
+    bCharger.type = "button";
+    bCharger.className = "btn btn-ghost btn-sm";
+    bCharger.textContent = "Télécharger";
+    bCharger.title = "Enregistrer " + d.nom + " sur l'appareil";
+    bCharger.onclick = () =>
+      ouvrirFichier(d.chemin, bCharger, { telecharger: true, nom: d.nom });
+    actions.append(bOuvrir, bCharger);
+
+    ligne.append(tete, actions);
+    wrap.append(ligne);
   });
   return wrap;
 }
@@ -503,7 +540,18 @@ function zoneFichiers(documents, { label = "Documents joints", aide } = {}) {
 /** Envoie les fichiers en attente et renvoie la liste complète à enregistrer. */
 async function finaliserFichiers(prefixe, lecture) {
   const envoyes = [];
-  for (const f of lecture.nouveaux) envoyes.push(await televerser(prefixe, f));
+  for (const f of lecture.nouveaux) {
+    try {
+      envoyes.push(await televerser(prefixe, f));
+    } catch (err) {
+      // Nommer le fichier fautif : « le dépôt a échoué » sans dire
+      // lequel ni pourquoi oblige à tout recommencer à l'aveugle.
+      const e = new Error(
+        `Le fichier « ${f.name} » n'a pas pu être déposé.\n\n${messageErreur(err)}`);
+      e.cause = err;
+      throw e;
+    }
+  }
   await retirerFichiers(lecture.retires);
   return lecture.gardes.concat(envoyes);
 }
@@ -969,9 +1017,29 @@ function allerA(onglet) {
   window.scrollTo({ top: 0 });
 }
 
+/* ---- bandeau de gauche : déplier / replier sur téléphone ----
+   Réduit à 66 px, il ne montre que des icônes et des initiales. Le
+   bouton ☰ l'ouvre le temps de lire les intitulés, puis il se referme
+   dès qu'on a choisi : on ne laisse pas un menu manger l'écran. */
+function replierRail() {
+  $("#rail").classList.remove("ouvert");
+  $("#voile").hidden = true;
+  $("#btn-menu").setAttribute("aria-expanded", "false");
+}
+function basculerRail() {
+  const ouvert = $("#rail").classList.toggle("ouvert");
+  $("#voile").hidden = !ouvert;
+  $("#btn-menu").setAttribute("aria-expanded", ouvert ? "true" : "false");
+}
+$("#btn-menu").onclick = basculerRail;
+$("#voile").onclick = replierRail;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") replierRail();
+});
+
 $("#nav").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]");
-  if (b) allerA(b.dataset.tab);
+  if (b) { allerA(b.dataset.tab); replierRail(); }
 });
 
 function dessinerFiltre(nom) {
@@ -1803,6 +1871,13 @@ function carteExercice(exo) {
     carte.append(listeDocuments(exo.documents, "Documents du travail"));
   }
 
+  // Le lien fourni par le formateur (vidéo, site…), s'il y en a un.
+  if (exo.lien) {
+    const p = document.createElement("p");
+    p.innerHTML = `<a href="${esc(exo.lien)}" target="_blank" rel="noopener">Ouvrir le lien ↗</a>`;
+    carte.append(p);
+  }
+
   if (estFormateur()) {
     const rendus = S.rendus.filter((r) => r.exercice_id === exo.id && r.statut === "rendu");
     const info = document.createElement("p");
@@ -1953,12 +2028,17 @@ function formulaireExercice(exo) {
     lignes.append(cTexte, cLien);
     const fFichiers = zoneFichiers(e.documents, {
       label: "Documents joints au travail",
-      aide: "Énoncé, plan, photo du montage… visibles par les apprenants concernés.",
+      aide: "PDF, Word, diaporama, image, vidéo… jusqu'à 25 Mo par fichier. Visibles par les apprenants concernés.",
+    });
+    const fLienExterne = champ({
+      label: "Lien externe (facultatif)",
+      value: e.lien || "", placeholder: "https://…",
+      hint: "Vidéo, site, dossier partagé… en complément des documents joints.",
     });
     const fClasses = choixClasses(e.id ? e.classes : codesClasses());
     const qcm = editeurQcm(e.questions || [], corriges || []);
     const cPublie = caseACocher("Visible par les apprenants", e.id ? e.publie : true);
-    corps.append(fTitre, fConsigne, lignes, fFichiers, fClasses, qcm, cPublie);
+    corps.append(fTitre, fConsigne, lignes, fFichiers, fLienExterne, fClasses, qcm, cPublie);
 
     ouvrirModale({
       titre: e.id ? "Modifier le travail" : "Nouveau travail",
@@ -1977,6 +2057,7 @@ function formulaireExercice(exo) {
           p_attend_lien: cLien.ctrl.checked,
           p_questions: q.questions, p_corriges: q.corriges,
           p_publie: cPublie.ctrl.checked, p_classes: classes,
+          p_lien: fLienExterne.ctrl.value.trim(),
         });
         if (error) throw error;
 
