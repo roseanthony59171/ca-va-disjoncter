@@ -777,7 +777,12 @@ async function emailPour(identifiant) {
   if (identifiant.includes("@")) {
     return { email: identifiant, connu: true, courriel: true };
   }
-  const { data } = await sb.rpc("email_pour_identifiant", { p_identifiant: identifiant });
+  // Si la base ne répond pas, il ne faut SURTOUT pas conclure que
+  // l'identifiant est inconnu : on l'ignore, ce qui n'est pas la même
+  // chose. Sans cette distinction, une panne de réseau se déguise en
+  // faute de frappe et on cherche des heures du mauvais côté.
+  const { data, error } = await sb.rpc("email_pour_identifiant", { p_identifiant: identifiant });
+  if (error) return { email: identifiant + "@" + DOMAINE, connu: null, courriel: false, panne: error };
   return { email: data || identifiant + "@" + DOMAINE, connu: !!data, courriel: false };
 }
 
@@ -802,7 +807,16 @@ $("#form-auth").addEventListener("submit", async (e) => {
   btn.disabled = true;
   btn.textContent = "Un instant…";
   try {
-    const { email, connu, courriel } = await emailPour(identifiant);
+    const { email, connu, courriel, panne } = await emailPour(identifiant);
+
+    if (panne) {
+      montrerMessageAuth(
+        "Impossible de joindre la base de données. Votre identifiant n'est pas en "
+        + "cause : c'est la connexion qui manque.\n\nVérifiez votre accès à Internet, "
+        + "puis réessayez dans une minute. Si cela dure, le projet Supabase est "
+        + "peut-être en pause — le tableau de bord Supabase le dira.", "erreur");
+      return;
+    }
 
     // Sur téléphone, le remplissage automatique glisse volontiers une
     // adresse email dans le champ « identifiant ».
@@ -816,8 +830,10 @@ $("#form-auth").addEventListener("submit", async (e) => {
     if (!connu) {
       montrerMessageAuth(
         `Aucun compte ne porte l'identifiant « ${identifiant} ».\n\nIl s'écrit en `
-        + "minuscules, sans accent, sous la forme prenom.nom. Vérifiez aussi qu'aucun "
-        + "espace ne s'est glissé au début ou à la fin.", "erreur");
+        + "minuscules, sans accent, avec un point au milieu. Essayez dans l'autre "
+        + "sens : si prenom.nom ne passe pas, tentez nom.prenom — l'identifiant "
+        + "reprend l'ordre dans lequel le nom a été saisi à la création du compte. "
+        + "Vérifiez aussi qu'aucun espace ne s'est glissé au début ou à la fin.", "erreur");
       return;
     }
 
