@@ -36,8 +36,16 @@ const sbCreation = createClient(CFG.SUPABASE_URL, CLE, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
 
-const COLS_EXO = "id,titre,consigne,attend_texte,attend_lien,questions,rang,publie,classes,cree_le,maj_le";
-const COLS_EXAM = "id,titre,consigne,duree_minutes,questions,publie,classes,cree_le,maj_le";
+/* Colonnes demandées à la base pour les travaux et les examens.
+   On les nomme une par une pour laisser « corriges » hors de portée
+   des apprenants — mais alors TOUTE colonne oubliée ici devient
+   invisible dans l'application, sans la moindre erreur. C'est ce qui
+   a fait disparaître les pièces jointes des travaux à rendre :
+   « documents » manquait à l'appel. */
+const COLS_EXO = "id,titre,consigne,attend_texte,attend_lien,questions,rang,publie,"
+               + "classes,documents,lien,cree_le,maj_le";
+const COLS_EXAM = "id,titre,consigne,duree_minutes,questions,publie,classes,"
+                + "documents,demande_fichier,cree_le,maj_le";
 
 /* ------------------------------------------------------------------ */
 /* 1. État                                                              */
