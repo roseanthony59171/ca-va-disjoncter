@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ça va disjoncter !</title>
+<meta name="description" content="Plateforme pédagogique pour l'électricité domotique : cours, travaux à rendre, QCM et examens chronométrés.">
+<link rel="icon" type="image/png" href="logo-icone.png">
+<link rel="apple-touch-icon" href="logo-icone.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=15">
+</head>
+<body>
+
+<!-- ===================== configuration manquante ===================== -->
+<div class="setup" id="setup" hidden>
+  <div class="setup-card">
+    <h2>Configuration à terminer</h2>
+    <p>L'application n'est pas encore reliée à sa base de données. Il reste une étape, à faire une seule fois :</p>
+    <ol>
+      <li>Ouvrez le fichier <code>config.js</code> à la racine du site.</li>
+      <li>Remplacez <code>SUPABASE_URL</code> et <code>SUPABASE_CLE</code> par les valeurs de votre projet Supabase (rubrique <em>Settings → API Keys</em>).</li>
+      <li>Enregistrez, puis redéposez le dossier sur Netlify.</li>
+    </ol>
+    <p class="hint">Le guide d'installation fourni avec l'application détaille chaque étape.</p>
+  </div>
+</div>
+
+<div class="loader" id="loader">CHARGEMENT…</div>
+
+<!-- ===================== connexion ===================== -->
+<div class="gate" id="gate" hidden>
+  <div class="gate-card">
+    <div class="gate-head">
+      <img class="gate-logo" src="logo.png" alt="Ça va disjoncter !" width="569" height="589">
+      <p class="gate-sub">Plateforme pédagogique · Électricité domotique</p>
+      <p class="gate-version">Version 15</p>
+    </div>
+
+    <!-- première installation : aucun compte n'existe encore -->
+    <div class="amorcage" id="amorcage" hidden>
+      <p class="amorcage-txt">
+        Première installation. Créez le compte formateur : c'est lui qui créera
+        ensuite tous les comptes des apprenants.
+      </p>
+      <div class="field">
+        <label for="amo-nom">Nom et prénom</label>
+        <input class="input" type="text" id="amo-nom" placeholder="Séverine Rose">
+      </div>
+      <div class="field">
+        <label for="amo-id">Identifiant de connexion</label>
+        <input class="input" type="text" id="amo-id" autocapitalize="none" spellcheck="false" placeholder="severine.rose">
+      </div>
+      <div class="field">
+        <label for="amo-mdp">Mot de passe</label>
+        <input class="input" type="password" id="amo-mdp" placeholder="au moins 6 caractères">
+      </div>
+      <p class="gate-msg" id="amo-msg" hidden></p>
+      <button class="btn btn-accent btn-bloc" type="button" id="btn-amorcage">Créer le compte formateur</button>
+    </div>
+
+    <div class="gate-tabs" role="tablist">
+      <button type="button" id="onglet-apprenant" role="tab" aria-selected="true">Apprenant</button>
+      <button type="button" id="onglet-formateur" role="tab" aria-selected="false">Formateur</button>
+    </div>
+
+    <form class="gate-form" id="form-auth" autocomplete="on" novalidate>
+      <div class="field">
+        <label for="auth-id">Identifiant</label>
+        <input class="input" type="text" id="auth-id" autocomplete="username"
+               autocapitalize="none" spellcheck="false" placeholder="prenom.nom">
+      </div>
+      <div class="field">
+        <label for="auth-mdp">Mot de passe</label>
+        <div class="mdp-champ">
+          <input class="input" type="password" id="auth-mdp" autocomplete="current-password" placeholder="••••••••">
+          <button type="button" class="oeil" id="voir-mdp" aria-pressed="false"
+                  aria-label="Afficher le mot de passe" title="Afficher le mot de passe">👁</button>
+        </div>
+      </div>
+      <p class="gate-msg" id="gate-msg" hidden></p>
+      <button class="btn btn-accent btn-bloc" type="submit" id="btn-auth">Se connecter →</button>
+    </form>
+
+    <p class="gate-note" id="gate-note">Accès réservé aux comptes créés par le formateur.</p>
+
+    <div class="rapide" id="rapide" hidden>
+      <div class="rapide-titre">Connexion rapide</div>
+      <div class="rapide-liste" id="rapide-liste"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== application ===================== -->
+<div class="app" id="app" hidden>
+  <aside class="rail">
+    <div class="brand">
+      <div class="brand-mark"><img src="logo-icone.png" alt="" width="512" height="512"></div>
+      <div>
+        <div class="brand-name">Ça va disjoncter&nbsp;!</div>
+        <div class="brand-sub">Électricité · Domotique</div>
+      </div>
+    </div>
+
+    <div class="moi">
+      <div class="avatar" id="avatar">–</div>
+      <div class="moi-txt">
+        <div class="moi-nom" id="who-nom">—</div>
+        <div class="moi-role" id="who-role">—</div>
+      </div>
+    </div>
+
+    <nav class="tabs" id="nav">
+      <div class="nav-sect">Navigation</div>
+      <button type="button" data-tab="accueil"><span class="ic">🏠</span><span class="label">Accueil</span></button>
+      <button type="button" data-tab="classes" data-for="formateur"><span class="ic">🎓</span><span class="label">Classes</span></button>
+      <button type="button" data-tab="exercices"><span class="ic">🧰</span><span class="label">Travail à rendre</span></button>
+      <button type="button" data-tab="mestravaux" data-for="apprenant"><span class="ic">📤</span><span class="label">Mes travaux</span></button>
+      <button type="button" data-tab="examens"><span class="ic">⏱️</span><span class="label">Mode examen</span></button>
+      <button type="button" data-tab="mesresultats" data-for="apprenant"><span class="ic">📈</span><span class="label">Mes résultats</span></button>
+
+      <div class="nav-sect">Documentation</div>
+      <div id="nav-rubriques"></div>
+
+      <div class="nav-sect formateur-only">Enseignant</div>
+      <button type="button" data-tab="rubriques" data-for="formateur"><span class="ic">🗂️</span><span class="label">Rubriques</span></button>
+      <button type="button" data-tab="travaux" data-for="formateur"><span class="ic">📥</span><span class="label">Travaux reçus</span></button>
+      <button type="button" data-tab="eleves" data-for="formateur"><span class="ic">👥</span><span class="label">Élèves</span></button>
+    </nav>
+
+    <div class="rail-foot">
+      <button type="button" class="logout" id="btn-logout">Déconnexion</button>
+      <div class="rail-version">Version 15</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="content">
+
+      <!-- ACCUEIL -->
+      <section class="panel" data-panel="accueil">
+        <div class="bonjour">
+          <h2 id="bonjour-titre">Bonjour</h2>
+          <p id="bonjour-sous">—</p>
+        </div>
+        <div class="stats-row" id="accueil-stats"></div>
+        <div id="accueil-listes"></div>
+      </section>
+
+      <!-- CLASSES -->
+      <section class="panel" data-panel="classes">
+        <div class="panel-head">
+          <div>
+            <h2>Classes</h2>
+            <p>Créez et nommez vos classes. Elles apparaissent aussitôt dans les cours, les travaux à rendre, les examens et les fiches d'apprenants.</p>
+          </div>
+          <button type="button" class="btn btn-accent" id="btn-nouvelle-classe">+ Nouvelle classe</button>
+        </div>
+        <div id="bloc-classes"></div>
+      </section>
+
+      <!-- RUBRIQUES (gestion) -->
+      <section class="panel" data-panel="rubriques">
+        <div class="panel-head">
+          <div>
+            <h2>Rubriques</h2>
+            <p>Les onglets de la partie « Documentation ». Créez-les, renommez-les, rangez-les dans l'ordre qui vous convient.</p>
+          </div>
+          <button type="button" class="btn btn-accent" id="btn-nouvelle-rubrique">+ Nouvelle rubrique</button>
+        </div>
+        <div id="bloc-rubriques"></div>
+      </section>
+
+      <!-- UNE RUBRIQUE (mêmes fiches que l'ancien onglet Cours) -->
+      <section class="panel" data-panel="cours">
+        <div class="panel-head">
+          <div>
+            <h2 id="titre-rubrique">Documentation</h2>
+            <p id="sous-titre-rubrique">Les supports mis à disposition par le formateur.</p>
+          </div>
+          <button type="button" class="btn btn-accent formateur-only" id="btn-nouveau-cours">+ Nouveau cours</button>
+        </div>
+        <div class="barre-liste">
+          <div class="filtre-classe formateur-only" data-filtre="cours"></div>
+          <div class="tri" id="tri-cours"></div>
+        </div>
+        <div class="liste" id="liste-cours"></div>
+      </section>
+
+      <!-- TRAVAIL À RENDRE -->
+      <section class="panel" data-panel="exercices">
+        <div class="panel-head">
+          <div>
+            <h2>Travail à rendre</h2>
+            <p>Réponses écrites, liens vers vos fichiers et QCM d'entraînement.</p>
+          </div>
+          <button type="button" class="btn btn-accent formateur-only" id="btn-nouvel-exercice">+ Nouveau travail</button>
+        </div>
+        <div class="filtre-classe formateur-only" data-filtre="exercices"></div>
+        <div class="liste" id="liste-exercices"></div>
+      </section>
+
+      <!-- MES TRAVAUX -->
+      <section class="panel" data-panel="mestravaux">
+        <div class="panel-head">
+          <div>
+            <h2>Mes travaux</h2>
+            <p>Ce que vous avez enregistré ou rendu, et les retours du formateur.</p>
+          </div>
+        </div>
+        <div class="liste" id="liste-mestravaux"></div>
+      </section>
+
+      <!-- EXAMENS -->
+      <section class="panel" data-panel="examens">
+        <div class="panel-head">
+          <div>
+            <h2>Mode examen</h2>
+            <p id="examens-intro">QCM chronométré, une seule tentative, navigation bloquée pendant l'épreuve.</p>
+          </div>
+          <button type="button" class="btn btn-accent formateur-only" id="btn-nouvel-examen">+ Nouvel examen</button>
+        </div>
+        <div class="filtre-classe formateur-only" data-filtre="examens"></div>
+        <div class="liste" id="liste-examens"></div>
+      </section>
+
+      <!-- MES RÉSULTATS -->
+      <section class="panel" data-panel="mesresultats">
+        <div class="panel-head">
+          <div>
+            <h2>Mes résultats</h2>
+            <p>Vos scores aux QCM et aux examens.</p>
+          </div>
+        </div>
+        <div id="bloc-mesresultats"></div>
+      </section>
+
+      <!-- TRAVAUX REÇUS -->
+      <section class="panel" data-panel="travaux">
+        <div class="panel-head">
+          <div>
+            <h2>Travaux reçus</h2>
+            <p>Tout ce que les apprenants ont rendu, avec l'état de correction.</p>
+          </div>
+        </div>
+        <div class="filtre-classe" data-filtre="travaux"></div>
+        <div id="bloc-travaux"></div>
+      </section>
+
+      <!-- ÉLÈVES -->
+      <section class="panel" data-panel="eleves">
+        <div class="panel-head">
+          <div>
+            <h2>Élèves</h2>
+            <p>Les comptes de la plateforme. C'est vous qui les créez et qui définissez les mots de passe.</p>
+          </div>
+          <button type="button" class="btn btn-accent" id="btn-nouvel-apprenant">+ Nouvel apprenant</button>
+        </div>
+        <div class="filtre-classe" data-filtre="eleves"></div>
+        <div id="bloc-eleves"></div>
+        <div id="bloc-stockage"></div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<!-- ===================== scène d'examen ===================== -->
+<div class="exam-scene" id="exam-scene" hidden>
+  <div class="exam-bar">
+    <h2 id="exam-titre">Examen</h2>
+    <div class="row" style="gap:12px">
+      <div class="timer-badge" data-show="true"><span>⏱️</span><span id="exam-timer">00:00</span></div>
+      <button type="button" class="btn btn-accent" id="btn-rendre-examen">Rendre l'examen</button>
+    </div>
+  </div>
+  <div class="exam-scene-inner">
+    <p class="exam-warn">Ne quittez pas cette page et ne rafraîchissez pas : la tentative est unique. À la fin du temps imparti, l'examen est rendu automatiquement.</p>
+    <p class="desc" id="exam-consigne"></p>
+    <div id="exam-docs"></div>
+    <div class="qcm" id="exam-questions"></div>
+    <div id="exam-copie"></div>
+    <button type="button" class="btn btn-accent" id="btn-rendre-examen-bas" style="align-self:flex-start">Rendre l'examen</button>
+  </div>
+</div>
+
+<!-- ===================== modale ===================== -->
+<dialog class="modal" id="modal">
+  <form method="dialog" class="modal-card" id="modal-form">
+    <h2 id="modal-titre">Titre</h2>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-pied">
+      <p class="modal-msg" id="modal-msg" hidden></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="modal-annuler">Annuler</button>
+        <button type="button" class="btn btn-accent" id="modal-ok">Enregistrer</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="config.js?v=15"></script>
+<script type="module" src="app.js?v=15"></script>
+</body>
+</html>
