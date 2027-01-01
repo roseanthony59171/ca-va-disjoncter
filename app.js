@@ -1109,25 +1109,19 @@ function allerA(onglet) {
    Réduit à 66 px, il ne montre que des icônes et des initiales. Le
    bouton ☰ l'ouvre le temps de lire les intitulés, puis il se referme
    dès qu'on a choisi : on ne laisse pas un menu manger l'écran. */
-/* Le menu couvre tout l'écran du téléphone : le bouton est le seul
-   geste de fermeture possible, il doit donc le dire. Trois barres
-   veulent dire « ouvrir », une croix veut dire « fermer ». */
+/* Deux boutons distincts, et non un seul qui changerait de sens :
+   ☰ vit dans la barre du haut et ouvre, ✕ vit dans le menu lui-même
+   et ferme. Le menu couvrant tout l'écran, il recouvrirait un bouton
+   resté dans la barre. */
 function etatRail(ouvert) {
-  const b = $("#btn-menu");
   $("#rail").classList.toggle("ouvert", ouvert);
   $("#voile").hidden = !ouvert;
-  b.setAttribute("aria-expanded", ouvert ? "true" : "false");
-  b.textContent = ouvert ? "✕" : "☰";
-  const quoi = ouvert ? "Fermer le menu" : "Afficher le menu";
-  b.setAttribute("aria-label", quoi);
-  b.title = quoi;
+  $("#btn-menu").setAttribute("aria-expanded", ouvert ? "true" : "false");
 }
 function replierRail() { etatRail(false); }
 function ouvrirRail() { etatRail(true); }
-function basculerRail() {
-  if ($("#rail").classList.contains("ouvert")) replierRail(); else ouvrirRail();
-}
-$("#btn-menu").onclick = basculerRail;
+$("#btn-menu").onclick = ouvrirRail;
+$("#btn-fermer-menu").onclick = replierRail;
 $("#voile").onclick = replierRail;
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") replierRail();
@@ -3244,6 +3238,11 @@ async function demarrer() {
       : "Apprenant · " + (profil.classe ? libelleClasse(profil.classe) : "sans classe");
 
     $$("#nav button[data-for]").forEach((b) => { b.hidden = b.dataset.for !== profil.role; });
+    // « Accueil » ne dit rien à un apprenant : cet écran lui montre ce
+    // qu'il a à faire et ce qu'il a rendu. C'est son cahier de textes.
+    const accueil = $('#nav button[data-tab="accueil"] .label');
+    if (accueil) accueil.textContent =
+      profil.role === "apprenant" ? "Cahier de textes" : "Accueil";
     memoriserRapide(profil.identifiant, profil.nom, profil.role);
 
     await chargerTout();

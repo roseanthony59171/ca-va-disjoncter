@@ -305,6 +305,12 @@ nav.tabs button[hidden]{ display:none; }
 
 .main{ flex:1; min-width:0; display:flex; flex-direction:column; }
 
+/* Barre du contenu : elle ne sert que sur téléphone, où le bandeau de
+   gauche n'existe plus. Le bouton y vit désormais, pour survivre à la
+   disparition du bandeau. */
+.barre-mobile{ display:none; }
+.rail-fermer{ display:none; }
+
 /* en-tête « Bonjour … » de l'accueil */
 .bonjour{ padding-bottom:4px; border-bottom:1px solid var(--line); margin-bottom:4px; }
 .bonjour h2{ font-size:30px; }
@@ -627,7 +633,34 @@ dialog.modal::backdrop{ background: rgba(0,0,0,0.45); backdrop-filter: blur(2px)
 .voile{ display:none; }
 
 @media (max-width: 820px){
-  .rail{ width:66px; padding:16px 8px 14px; gap:14px; }
+  /* La bande de 66 px réduite à des initiales ne servait à personne :
+     elle disparaît. On navigue par le bouton de la barre du haut, qui
+     ouvre le menu en plein écran. */
+  .rail{ display:none; }
+  /* Les variables --rail-* n'existent que dans le bandeau : cette
+     barre appartient au contenu, elle prend donc la palette de la
+     page, claire ou sombre selon le réglage du téléphone. */
+  .barre-mobile{
+    display:flex; align-items:center; gap:11px;
+    padding:9px 14px; background: var(--bg); color: var(--ink);
+    border-bottom:1px solid var(--line);
+    position:sticky; top:0; z-index:30;
+  }
+  .barre-logo{ width:30px; height:30px; object-fit:contain; flex:none; }
+  .barre-nom{
+    font-weight:700; font-size:14.5px; text-transform:uppercase;
+    letter-spacing:.01em; color: var(--ink);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .barre-mobile .rail-bascule{
+    display:flex; align-items:center; justify-content:center;
+    flex:none; width:42px; height:42px;
+    border:1px solid var(--line); border-radius:11px;
+    background: var(--surface); color: var(--ink);
+    font-size:18px; line-height:1; cursor:pointer;
+  }
+  /* le contenu n'a plus de bandeau à sa gauche : il respire moins serré */
+  .content{ padding:18px 16px 60px; }
   .brand-name, .brand-sub, .moi-txt, .rail-version,
   nav.tabs button span.label, .nav-sect{ display:none; }
   /* les rubriques se reconnaissent à leurs initiales, pas à un livre
@@ -662,6 +695,7 @@ dialog.modal::backdrop{ background: rgba(0,0,0,0.45); backdrop-filter: blur(2px)
   /* Plein écran : à 264 px, les intitulés longs se coupaient encore et
      le pouce visait mal. Le menu prend toute la page, on y voit enfin. */
   .rail.ouvert{
+    display:flex;
     position:fixed; inset:0; z-index:40;
     width:100vw; height:100dvh; max-height:100dvh;
     padding:14px 14px 16px; gap:12px;
@@ -679,7 +713,13 @@ dialog.modal::backdrop{ background: rgba(0,0,0,0.45); backdrop-filter: blur(2px)
   /* Le bouton de fermeture se range dans le coin plutôt que de pousser
      tout le menu vers le bas : chaque ligne gagnée est une rubrique
      visible sans défiler. */
-  .rail.ouvert .rail-bascule{ position:absolute; top:14px; right:14px; margin:0; }
+  .rail.ouvert .rail-fermer{
+    display:flex; align-items:center; justify-content:center;
+    position:absolute; top:14px; right:14px;
+    width:40px; height:40px; border-radius:10px;
+    border:1px solid var(--rail-line); background:transparent;
+    color: var(--rail-ink); font-size:17px; line-height:1; cursor:pointer;
+  }
   .rail.ouvert .brand{ padding-right:52px; }
   .rail.ouvert #nav-rubriques button .ic{ display:inline-flex; }
   .rail.ouvert #nav-rubriques button .sigle{ display:none; }
