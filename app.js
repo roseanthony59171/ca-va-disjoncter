@@ -160,6 +160,37 @@ function messageErreur(e) {
   if (/function .* does not exist|schema cache/i.test(m))
     return "Une fonction manque dans la base de données. "
          + "Le script SQL de cette version n'a probablement pas été exécuté jusqu'au bout.";
+  // « column exercices.date_limite does not exist » ne dit rien à
+  // personne. Le site demande une colonne que la base n'a pas encore :
+  // il manque une migration, et on nomme laquelle.
+  const colonne = m.match(/column ([a-z_]+)\.([a-z_]+) does not exist/i);
+  if (colonne) {
+    const SCRIPTS = {
+      date_limite: "migration-v9.sql",
+      lien: "migration-v8.sql",
+      demande_fichier: "migration-v5.sql",
+      documents: "migration-v3.sql",
+      sections: "migration-v5.sql",
+      rubrique: "migration-v7.sql",
+      classes: "migration-v4.sql",
+      fichiers: "migration-v4.sql",
+    };
+    const script = SCRIPTS[colonne[2]];
+    return `La base de données n'a pas encore la colonne « ${colonne[2]} », que `
+         + `cette version du site réclame.\n\n`
+         + (script
+            ? `Il manque le script ${script} : collez-le dans le SQL Editor de `
+            + `Supabase, cliquez Run, puis rechargez cette page. Vos données ne `
+            + `risquent rien, un script de migration ne supprime jamais.`
+            : `Passez le script SQL livré avec cette version dans le SQL Editor `
+            + `de Supabase, puis rechargez cette page.`);
+  }
+  if (/permission denied for column ([a-z_]+)/i.test(m)) {
+    const c = m.match(/permission denied for column ([a-z_]+)/i)[1];
+    return `La base refuse de laisser lire la colonne « ${c} ». Le script SQL de `
+         + `cette version a été passé à moitié : repassez-le en entier dans le `
+         + `SQL Editor de Supabase, il se relance sans risque.`;
+  }
   return m;
 }
 
