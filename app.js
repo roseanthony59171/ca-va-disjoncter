@@ -43,7 +43,7 @@ const sbCreation = createClient(CFG.SUPABASE_URL, CLE, {
    a fait disparaître les pièces jointes des travaux à rendre :
    « documents » manquait à l'appel. */
 const COLS_EXO = "id,titre,consigne,attend_texte,attend_lien,questions,rang,publie,"
-               + "classes,documents,lien,cree_le,maj_le";
+               + "classes,documents,lien,date_limite,cree_le,maj_le";
 const COLS_EXAM = "id,titre,consigne,duree_minutes,questions,publie,classes,"
                 + "documents,demande_fichier,cree_le,maj_le";
 
@@ -166,6 +166,55 @@ function messageErreur(e) {
 function dateCourte(iso) {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}
+
+/* ---------------- dates limites ----------------
+   Le formateur choisit un jour ; la date limite est ce jour-là à
+   23 h 59, heure de son appareil. On ne lui demande pas une heure :
+   « à rendre pour le 15 » veut dire le 15 au soir, pas le 15 à
+   minuit pile, ce qui retirerait une journée sans prévenir. */
+
+/** « 2027-01-15 » (valeur d'un champ date) → instant ISO de fin de journée. */
+function finDeJournee(valeurJour) {
+  if (!valeurJour) return null;
+  const [a, m, j] = valeurJour.split("-").map(Number);
+  if (!a || !m || !j) return null;
+  return new Date(a, m - 1, j, 23, 59, 59).toISOString();
+}
+
+/** Instant ISO → « 2027-01-15 », pour repeupler un champ date. */
+function jourDe(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const deuxChiffres = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${deuxChiffres(d.getMonth() + 1)}-${deuxChiffres(d.getDate())}`;
+}
+
+/** « lundi 15 janvier, 23 h 59 » — lisible, sans ambiguïté sur l'heure. */
+function dateLimiteLisible(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const jour = d.toLocaleDateString("fr-FR",
+    { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const h = d.getHours(), mn = d.getMinutes();
+  return `${jour} à ${h} h ${String(mn).padStart(2, "0")}`;
+}
+
+function limiteDepassee(exo) {
+  return !!(exo && exo.date_limite && new Date(exo.date_limite).getTime() < Date.now());
+}
+
+/** « dans 3 jours », « demain », « aujourd'hui » — ou null si c'est passé. */
+function tempsRestant(iso) {
+  if (!iso) return null;
+  const reste = new Date(iso).getTime() - Date.now();
+  if (reste < 0) return null;
+  const jours = Math.floor(reste / 86400000);
+  if (jours >= 2) return `dans ${jours} jours`;
+  if (jours === 1) return "demain";
+  const heures = Math.floor(reste / 3600000);
+  if (heures >= 2) return `dans ${heures} heures`;
+  return "dans moins de 2 heures";
 }
 
 function mmss(secondes) {
@@ -1107,21 +1156,124 @@ function sigleRubrique(libelle) {
 }
 
 /** Les onglets de la partie « Documentation », reconstruits à chaque chargement. */
+/* ------------------------------------------------------------------ */
+/* Icônes dessinées au trait.
+   Neuf rubriques portant le même émoji 📘 étaient indiscernables, et
+   les émojis changent de dessin d'un téléphone à l'autre. Un trait
+   régulier, qui prend la couleur du texte, vaut mieux. */
+const TRAITS = {
+  dossier: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
+  fleche:  '<path d="M9 6l6 6-6 6"/>',
+  doc:     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+};
+function icone(nom, taille) {
+  const t = taille || 18;
+  return `<svg class="ic" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none"`
+       + ` stroke="currentColor" stroke-width="2" stroke-linecap="round"`
+       + ` stroke-linejoin="round" aria-hidden="true">${TRAITS[nom]}</svg>`;
+}
+
+/** Les supports d'une rubrique, tels que cet utilisateur peut les voir. */
+function supportsDe(code) {
+  // même ordre que dans l'écran de la rubrique : le menu et la page
+  // ne doivent pas se contredire
+  return S.cours
+    .filter((c) => (c.rubrique || null) === code && (estFormateur() || c.publie))
+    .slice()
+    .sort(TRIS[triCours()].trier);
+}
+
+/* Les dossiers ouverts dans le menu. On s'en souvient d'un écran à
+   l'autre : refermer le dossier qu'on vient de parcourir à chaque
+   navigation serait pénible. */
+const DEPLIES = new Set();
+
 function dessinerNavRubriques() {
   const hote = $("#nav-rubriques");
   if (!hote) return;
   hote.innerHTML = "";
   S.rubriques.forEach((r) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.dataset.tab = "rub:" + r.code;
-    b.dataset.active = String(S.onglet === "rub:" + r.code);
-    b.innerHTML = `<span class="ic">📘</span><span class="sigle" aria-hidden="true"></span>`
-      + `<span class="label"></span>`;
-    b.querySelector(".sigle").textContent = sigleRubrique(r.libelle);
-    b.querySelector(".label").textContent = r.libelle;
-    b.title = r.libelle;
-    hote.append(b);
+    const onglet = "rub:" + r.code;
+    const courant = S.onglet === onglet;
+    const supports = supportsDe(r.code);
+    const ouvert = DEPLIES.has(r.code);
+
+    const bloc = document.createElement("div");
+    bloc.className = "dossier";
+    bloc.dataset.ouvert = String(ouvert);
+
+    // la ligne du dossier : son nom ouvre la rubrique, le chevron déplie
+    const tete = document.createElement("div");
+    tete.className = "dossier-tete";
+    tete.dataset.active = String(courant);
+
+    const ouvrir = document.createElement("button");
+    ouvrir.type = "button";
+    ouvrir.className = "dossier-nom";
+    ouvrir.dataset.tab = onglet;
+    ouvrir.innerHTML = icone("dossier", 17)
+      + `<span class="sigle" aria-hidden="true"></span><span class="label"></span>`;
+    ouvrir.querySelector(".sigle").textContent = sigleRubrique(r.libelle);
+    ouvrir.querySelector(".label").textContent = r.libelle;
+    ouvrir.title = r.libelle;
+
+    const compte = document.createElement("span");
+    compte.className = "dossier-compte";
+    compte.textContent = supports.length;
+
+    const bascule = document.createElement("button");
+    bascule.type = "button";
+    bascule.className = "dossier-bascule";
+    bascule.setAttribute("aria-expanded", ouvert ? "true" : "false");
+    bascule.setAttribute("aria-label",
+      (ouvert ? "Replier " : "Déplier ") + r.libelle);
+    bascule.innerHTML = icone(ouvert ? "chevron" : "fleche", 15);
+    bascule.onclick = (e) => {
+      e.stopPropagation();
+      if (DEPLIES.has(r.code)) DEPLIES.delete(r.code); else DEPLIES.add(r.code);
+      dessinerNavRubriques();
+    };
+
+    tete.append(ouvrir, compte, bascule);
+    bloc.append(tete);
+
+    if (ouvert) {
+      const liste = document.createElement("div");
+      liste.className = "dossier-liste";
+      if (!supports.length) {
+        const v = document.createElement("p");
+        v.className = "dossier-vide";
+        v.textContent = "Aucun support pour l'instant.";
+        liste.append(v);
+      }
+      supports.forEach((c) => {
+        const l = document.createElement("button");
+        l.type = "button";
+        l.className = "dossier-support";
+        l.textContent = c.titre;
+        l.title = c.titre;
+        // on ouvre la rubrique PUIS on amène le support sous les yeux
+        l.onclick = () => { allerA(onglet); montrerCours(c.id); replierRail(); };
+        liste.append(l);
+      });
+      bloc.append(liste);
+    }
+
+    hote.append(bloc);
+  });
+}
+
+/** Amène une fiche de cours sous les yeux et la signale brièvement. */
+function montrerCours(id) {
+  requestAnimationFrame(() => {
+    const carte = document.querySelector(`#liste-cours .carte[data-cours="${id}"]`);
+    if (!carte) return;
+    carte.scrollIntoView({ block: "center",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto" : "smooth" });
+    carte.dataset.vise = "true";
+    setTimeout(() => { delete carte.dataset.vise; }, 1600);
   });
 }
 
@@ -1677,6 +1829,7 @@ function editeurSections(sections) {
 function carteCours(c, place) {
   const carte = document.createElement("div");
   carte.className = "carte";
+  carte.dataset.cours = c.id;
   let html = `<div class="carte-head"><h3>${esc(c.titre)}</h3></div>`;
   if (c.resume) html += `<p class="desc">${esc(c.resume)}</p>`;
   if (c.contenu) html += `<p class="desc">${esc(c.contenu)}</p>`;
@@ -1875,6 +2028,18 @@ function carteExercice(exo) {
   chips.innerHTML = h;
   carte.append(chips);
 
+  // L'échéance, annoncée avant tout le reste : c'est ce qui conditionne
+  // le dépôt, l'apprenant doit la voir sans avoir à chercher.
+  if (exo.date_limite) {
+    const reste = tempsRestant(exo.date_limite);
+    const ech = document.createElement("p");
+    ech.className = reste ? "echeance" : "echeance close";
+    ech.textContent = reste
+      ? `À rendre avant le ${dateLimiteLisible(exo.date_limite)} — ${reste}.`
+      : `Date limite passée : ${dateLimiteLisible(exo.date_limite)}.`;
+    carte.append(ech);
+  }
+
   if ((exo.documents || []).length) {
     carte.append(listeDocuments(exo.documents, "Documents du travail"));
   }
@@ -1921,6 +2086,13 @@ function carteExercice(exo) {
   // ---- apprenant ----
   const rendu = monRendu(exo.id);
   const dejaRendu = rendu && rendu.statut === "rendu";
+  // Rendre n'est plus définitif : l'apprenant complète sa copie tant
+  // que la date limite n'est pas passée et que le formateur ne l'a
+  // pas corrigée. C'est ce qui permet d'envoyer plusieurs fichiers
+  // en plusieurs fois, depuis un téléphone où l'on n'en joint qu'un.
+  const corrige = !!(rendu && (rendu.note || rendu.commentaire));
+  const depasse = limiteDepassee(exo);
+  const ouvert = !corrige && !depasse;
   const reponses = Object.assign({}, (rendu && rendu.qcm_reponses) || {});
 
   const box = document.createElement("div");
@@ -1929,35 +2101,54 @@ function carteExercice(exo) {
 
   const meta = document.createElement("div");
   meta.className = "rendu-meta";
-  meta.innerHTML = dejaRendu
+  let etat = dejaRendu
     ? `<span class="pill ok">rendu</span><span class="hint">${esc(dateCourte(rendu.maj_le))}</span>`
     : rendu ? `<span class="pill neutre">brouillon enregistré</span>`
             : `<span class="pill neutre">non commencé</span>`;
+  if (corrige) etat += `<span class="pill acc">corrigé</span>`;
+  meta.innerHTML = etat;
   box.append(meta);
+
+  // Pourquoi c'est fermé, si ça l'est — sinon l'apprenant croit à une panne.
+  if (!ouvert) {
+    const av = document.createElement("p");
+    av.className = "hint";
+    av.textContent = corrige
+      ? "Ce travail a été corrigé par votre formateur : il n'est plus modifiable."
+      : "La date limite est passée : ce travail n'est plus modifiable.";
+    box.append(av);
+  } else if (dejaRendu) {
+    const av = document.createElement("p");
+    av.className = "hint";
+    av.textContent = exo.date_limite
+      ? "Vous pouvez encore compléter votre rendu — ajouter un fichier, corriger votre réponse — jusqu'à la date limite."
+      : "Vous pouvez encore compléter votre rendu : ajouter un fichier, corriger votre réponse.";
+    box.append(av);
+  }
 
   let fTexte = null, fLien = null, fFichiers = null;
   if (exo.attend_texte) {
     fTexte = champ({ label: "Votre réponse", type: "textarea", value: (rendu && rendu.texte) || "", placeholder: "Rédigez ici…" });
-    if (dejaRendu) { fTexte.ctrl.readOnly = true; fTexte.ctrl.style.opacity = "0.75"; }
+    if (!ouvert) { fTexte.ctrl.readOnly = true; fTexte.ctrl.style.opacity = "0.75"; }
     box.append(fTexte);
   }
   if (exo.attend_lien) {
-    if (dejaRendu) {
-      if ((rendu.fichiers || []).length) box.append(listeDocuments(rendu.fichiers, "Vos fichiers"));
+    if (!ouvert) {
+      if ((rendu && rendu.fichiers || []).length) box.append(listeDocuments(rendu.fichiers, "Vos fichiers"));
     } else {
       fFichiers = zoneFichiers(rendu ? rendu.fichiers : [], {
         label: "Vos fichiers",
-        aide: "Photo du montage, schéma, document… jusqu'à 25 Mo par fichier.",
+        aide: "Vous pouvez en joindre plusieurs : photo du montage, schéma, PDF, document Word… jusqu'à 25 Mo par fichier.",
       });
       box.append(fFichiers);
     }
     fLien = champ({ label: "Ou un lien (facultatif)", value: (rendu && rendu.lien) || "", placeholder: "https://…" });
-    if (dejaRendu) { fLien.ctrl.readOnly = true; fLien.ctrl.style.opacity = "0.75"; }
+    if (!ouvert) { fLien.ctrl.readOnly = true; fLien.ctrl.style.opacity = "0.75"; }
     box.append(fLien);
   }
   if (nbQ) {
-    box.append(rendreQcm(exo.questions, { mode: dejaRendu ? "figee" : "repondre", reponses }));
-    if (dejaRendu && rendu.total) {
+    box.append(rendreQcm(exo.questions, { mode: ouvert ? "repondre" : "figee", reponses }));
+    if (rendu && rendu.total) {
       const sc = document.createElement("div");
       sc.className = "qcm-score";
       sc.textContent = `Score QCM : ${rendu.score} / ${rendu.total}`;
@@ -1965,15 +2156,18 @@ function carteExercice(exo) {
     }
   }
 
-  if (!dejaRendu) {
+  if (ouvert) {
     const actions = document.createElement("div");
     actions.className = "row wrap";
     const brouillon = document.createElement("button");
     brouillon.className = "btn btn-ghost btn-sm";
     brouillon.textContent = "Enregistrer le brouillon";
+    // Une fois le travail rendu, « rendre » n'a plus de sens : ce que
+    // l'apprenant fait alors, c'est compléter ce qu'il a déjà envoyé.
+    if (dejaRendu) brouillon.hidden = true;
     const rendre = document.createElement("button");
     rendre.className = "btn btn-accent btn-sm";
-    rendre.textContent = "Rendre le travail";
+    rendre.textContent = dejaRendu ? "Enregistrer les modifications" : "Rendre le travail";
 
     const envoyer = async (definitif) => {
       brouillon.disabled = rendre.disabled = true;
@@ -1993,7 +2187,8 @@ function carteExercice(exo) {
           p_fichiers: fichiers,
         });
         if (error) throw error;
-        toast(definitif ? "Travail rendu." : "Brouillon enregistré.");
+        toast(dejaRendu ? "Rendu mis à jour."
+                        : definitif ? "Travail rendu." : "Brouillon enregistré.");
         await rafraichir();
       } catch (err) {
         toast(messageErreur(err), "erreur");
@@ -2002,7 +2197,15 @@ function carteExercice(exo) {
     };
     brouillon.onclick = () => envoyer(false);
     rendre.onclick = () => {
-      if (confirm("Rendre définitivement ce travail ? Vous ne pourrez plus le modifier.")) envoyer(true);
+      // Compléter un rendu déjà envoyé ne mérite pas de confirmation :
+      // rien n'est figé, et demander à chaque fichier serait pénible.
+      if (dejaRendu) return envoyer(true);
+      // Pour le premier envoi, on annonce ce qui restera possible —
+      // et surtout jusqu'à quand.
+      const suite = exo.date_limite
+        ? `Vous pourrez encore le compléter jusqu'au ${dateLimiteLisible(exo.date_limite)}.`
+        : "Vous pourrez encore le compléter tant que votre formateur ne l'a pas corrigé.";
+      if (confirm(`Rendre ce travail ?\n\n${suite}`)) envoyer(true);
     };
     actions.append(brouillon, rendre);
     box.append(actions);
@@ -2043,10 +2246,16 @@ function formulaireExercice(exo) {
       value: e.lien || "", placeholder: "https://…",
       hint: "Vidéo, site, dossier partagé… en complément des documents joints.",
     });
+    const fDate = champ({
+      label: "Date limite de remise (facultatif)",
+      type: "date", value: jourDe(e.date_limite),
+      hint: "Le dépôt ferme ce jour-là à 23 h 59. Jusque-là, l'apprenant peut "
+          + "compléter sa copie. Laissez vide pour ne pas fixer d'échéance.",
+    });
     const fClasses = choixClasses(e.id ? e.classes : codesClasses());
     const qcm = editeurQcm(e.questions || [], corriges || []);
     const cPublie = caseACocher("Visible par les apprenants", e.id ? e.publie : true);
-    corps.append(fTitre, fConsigne, lignes, fFichiers, fLienExterne, fClasses, qcm, cPublie);
+    corps.append(fTitre, fConsigne, lignes, fFichiers, fLienExterne, fDate, fClasses, qcm, cPublie);
 
     ouvrirModale({
       titre: e.id ? "Modifier le travail" : "Nouveau travail",
@@ -2066,6 +2275,7 @@ function formulaireExercice(exo) {
           p_questions: q.questions, p_corriges: q.corriges,
           p_publie: cPublie.ctrl.checked, p_classes: classes,
           p_lien: fLienExterne.ctrl.value.trim(),
+          p_date_limite: finDeJournee(fDate.ctrl.value),
         });
         if (error) throw error;
 
@@ -2521,6 +2731,15 @@ function dessinerMesResultats() {
 /* ------------------------------------------------------------------ */
 /* 15. Travaux reçus                                                    */
 /* ------------------------------------------------------------------ */
+/**
+ * Les travaux reçus, regroupés par intitulé.
+ *
+ * Une classe entière rend le même exercice : à plat, les copies d'un
+ * même travail se retrouvaient dispersées entre celles des autres,
+ * et il fallait corriger en sautant d'un sujet à l'autre. On les
+ * range donc par travail, dans l'ordre alphabétique de l'intitulé,
+ * puis par nom d'élève à l'intérieur de chaque groupe.
+ */
 function dessinerTravauxRecus() {
   const zone = $("#bloc-travaux");
   zone.innerHTML = "";
@@ -2533,87 +2752,146 @@ function dessinerTravauxRecus() {
     zone.innerHTML = `<div class="empty">Aucun travail rendu pour cette sélection.</div>`;
     return;
   }
-  const liste = document.createElement("div");
-  liste.className = "liste";
+
+  // Une seule collection : chaque copie sait de quel travail elle relève.
+  const copiesRecues = [];
   rendus.forEach((r) => {
     const exo = S.exercices.find((x) => x.id === r.exercice_id);
-    const carte = document.createElement("div");
-    carte.className = "carte";
-    let html = `<div class="carte-head">
-      <h3>${esc(exo ? exo.titre : "Travail supprimé")}</h3>
-      <span class="pill ${r.note || r.commentaire ? "ok" : "neutre"}">${r.note || r.commentaire ? "corrigé" : "à corriger"}</span></div>
-      <div class="rendu-meta"><span class="badge-eleve">${esc(nomDe(r.apprenant_id))}</span>
-      <span class="chip acc">${esc(libelleClasse(classeDe(r.apprenant_id)))}</span>
-      <span class="hint">rendu le ${esc(dateCourte(r.maj_le))}</span></div>`;
-    if (r.texte) html += `<div class="rendu-box"><p class="desc">${esc(r.texte)}</p></div>`;
-    if (r.lien) html += `<p><a href="${esc(r.lien)}" target="_blank" rel="noopener">Lien de l'apprenant ↗</a></p>`;
-    if (r.total) html += `<div class="qcm-score">Score QCM : ${esc(r.score)} / ${esc(r.total)}</div>`;
-    carte.innerHTML = html;
-    if ((r.fichiers || []).length) carte.append(listeDocuments(r.fichiers, "Fichiers rendus"));
-
-    const retour = document.createElement("div");
-    retour.className = "retour";
-    const fNote = champ({ label: "Note ou appréciation", value: r.note || "", placeholder: "16/20 · Acquis · À revoir…" });
-    const fComm = champ({ label: "Commentaire", type: "textarea", value: r.commentaire || "" });
-    const btn = document.createElement("button");
-    btn.className = "btn btn-accent btn-sm";
-    btn.style.alignSelf = "flex-start";
-    btn.textContent = "Enregistrer la correction";
-    btn.onclick = async () => {
-      btn.disabled = true;
-      const { error } = await sb.rpc("noter_rendu", {
-        p_rendu: r.id, p_note: fNote.ctrl.value.trim(), p_commentaire: fComm.ctrl.value,
-      });
-      btn.disabled = false;
-      if (error) return toast(messageErreur(error), "erreur");
-      toast("Correction envoyée à l'apprenant.");
-      await rafraichir();
-    };
-    retour.append(fNote, fComm, btn);
-    carte.append(retour);
-    liste.append(carte);
+    copiesRecues.push({
+      titre: exo ? exo.titre : "Travail supprimé",
+      examen: false,
+      eleve: nomDe(r.apprenant_id),
+      corrige: !!(r.note || r.commentaire),
+      batir: () => carteRenduRecu(r, exo),
+    });
   });
-
   copies.forEach((t) => {
     const ex = S.examens.find((x) => x.id === t.examen_id);
-    const carte = document.createElement("div");
-    carte.className = "carte";
-    const corrige = t.note || t.commentaire;
-    let html = `<div class="carte-head">
-      <h3>${esc(ex ? ex.titre : "Examen supprimé")}</h3>
-      <span class="pill ${corrige ? "ok" : "neutre"}">${corrige ? "corrigé" : "à corriger"}</span></div>
-      <div class="rendu-meta"><span class="badge-eleve">${esc(nomDe(t.apprenant_id))}</span>
-      <span class="chip acc">${esc(libelleClasse(classeDe(t.apprenant_id)))}</span>
-      <span class="chip warn">copie d'examen</span>
-      <span class="hint">rendu le ${esc(dateCourte(t.termine_le))}</span></div>`;
-    if (t.total) html += `<div class="qcm-score">Score QCM : ${esc(t.score)} / ${esc(t.total)}</div>`;
-    carte.innerHTML = html;
-    carte.append(listeDocuments(t.fichiers, "Copie de l'apprenant"));
-
-    const retour = document.createElement("div");
-    retour.className = "retour";
-    const fNote = champ({ label: "Note ou appréciation", value: t.note || "", placeholder: "16/20 · Acquis · À revoir…" });
-    const fComm = champ({ label: "Commentaire", type: "textarea", value: t.commentaire || "" });
-    const btn = document.createElement("button");
-    btn.className = "btn btn-accent btn-sm";
-    btn.style.alignSelf = "flex-start";
-    btn.textContent = "Enregistrer la correction";
-    btn.onclick = async () => {
-      btn.disabled = true;
-      const { error } = await sb.rpc("noter_tentative", {
-        p_tentative: t.id, p_note: fNote.ctrl.value.trim(), p_commentaire: fComm.ctrl.value,
-      });
-      btn.disabled = false;
-      if (error) return toast(messageErreur(error), "erreur");
-      toast("Correction envoyée à l'apprenant.");
-      await rafraichir();
-    };
-    retour.append(fNote, fComm, btn);
-    carte.append(retour);
-    liste.append(carte);
+    copiesRecues.push({
+      titre: ex ? ex.titre : "Examen supprimé",
+      examen: true,
+      eleve: nomDe(t.apprenant_id),
+      corrige: !!(t.note || t.commentaire),
+      batir: () => carteCopieRecue(t, ex),
+    });
   });
 
-  zone.append(liste);
+  // Un exercice et une épreuve peuvent porter le même nom : on ne les
+  // mélange pas dans un même groupe.
+  const groupes = new Map();
+  copiesRecues.forEach((c) => {
+    const cle = (c.examen ? "examen" : "travail") + "\u0000" + c.titre;
+    if (!groupes.has(cle)) groupes.set(cle, { titre: c.titre, examen: c.examen, copies: [] });
+    groupes.get(cle).copies.push(c);
+  });
+
+  const parTitre = (a, b) => (a.titre || "").localeCompare(b.titre || "", "fr",
+    { sensitivity: "base", numeric: true });
+  const parEleve = (a, b) => (a.eleve || "").localeCompare(b.eleve || "", "fr",
+    { sensitivity: "base", numeric: true });
+
+  const ordonnes = [...groupes.values()].sort(
+    (a, b) => parTitre(a, b) || (a.examen === b.examen ? 0 : a.examen ? 1 : -1));
+
+  ordonnes.forEach((g) => {
+    g.copies.sort(parEleve);
+    const aCorriger = g.copies.filter((c) => !c.corrige).length;
+
+    const bloc = document.createElement("section");
+    bloc.className = "groupe-travaux";
+
+    const tete = document.createElement("div");
+    tete.className = "groupe-tete";
+    const h = document.createElement("h3");
+    h.textContent = g.titre;
+    const compte = document.createElement("span");
+    compte.className = "chip";
+    const n = g.copies.length;
+    compte.textContent = `${n} copie${n > 1 ? "s" : ""}`;
+    tete.append(h, compte);
+    if (g.examen) {
+      const e = document.createElement("span");
+      e.className = "chip warn";
+      e.textContent = "examen";
+      tete.append(e);
+    }
+    // Ce qui reste à faire saute aux yeux sans ouvrir le groupe.
+    const reste = document.createElement("span");
+    reste.className = aCorriger ? "chip acc" : "chip ok";
+    reste.textContent = aCorriger
+      ? `${aCorriger} à corriger`
+      : "tout est corrigé";
+    tete.append(reste);
+    bloc.append(tete);
+
+    const liste = document.createElement("div");
+    liste.className = "liste";
+    g.copies.forEach((c) => liste.append(c.batir()));
+    bloc.append(liste);
+    zone.append(bloc);
+  });
+}
+
+/** La fiche d'un travail rendu par un apprenant, avec sa correction. */
+function carteRenduRecu(r, exo) {
+  const carte = document.createElement("div");
+  carte.className = "carte";
+  let html = `<div class="carte-head">
+    <h3>${esc(nomDe(r.apprenant_id))}</h3>
+    <span class="pill ${r.note || r.commentaire ? "ok" : "neutre"}">${r.note || r.commentaire ? "corrigé" : "à corriger"}</span></div>
+    <div class="rendu-meta">
+    <span class="chip acc">${esc(libelleClasse(classeDe(r.apprenant_id)))}</span>
+    <span class="hint">rendu le ${esc(dateCourte(r.maj_le))}</span></div>`;
+  if (r.texte) html += `<div class="rendu-box"><p class="desc">${esc(r.texte)}</p></div>`;
+  if (r.lien) html += `<p><a href="${esc(r.lien)}" target="_blank" rel="noopener">Lien de l'apprenant ↗</a></p>`;
+  if (r.total) html += `<div class="qcm-score">Score QCM : ${esc(r.score)} / ${esc(r.total)}</div>`;
+  carte.innerHTML = html;
+  if ((r.fichiers || []).length) carte.append(listeDocuments(r.fichiers, "Fichiers rendus"));
+  carte.append(zoneCorrection(r.note, r.commentaire, async (note, commentaire) =>
+    sb.rpc("noter_rendu", { p_rendu: r.id, p_note: note, p_commentaire: commentaire })));
+  return carte;
+}
+
+/** La fiche d'une copie d'examen déposée pendant l'épreuve. */
+function carteCopieRecue(t, ex) {
+  const carte = document.createElement("div");
+  carte.className = "carte";
+  const corrige = t.note || t.commentaire;
+  let html = `<div class="carte-head">
+    <h3>${esc(nomDe(t.apprenant_id))}</h3>
+    <span class="pill ${corrige ? "ok" : "neutre"}">${corrige ? "corrigé" : "à corriger"}</span></div>
+    <div class="rendu-meta">
+    <span class="chip acc">${esc(libelleClasse(classeDe(t.apprenant_id)))}</span>
+    <span class="chip warn">copie d'examen</span>
+    <span class="hint">rendu le ${esc(dateCourte(t.termine_le))}</span></div>`;
+  if (t.total) html += `<div class="qcm-score">Score QCM : ${esc(t.score)} / ${esc(t.total)}</div>`;
+  carte.innerHTML = html;
+  carte.append(listeDocuments(t.fichiers, "Copie de l'apprenant"));
+  carte.append(zoneCorrection(t.note, t.commentaire, async (note, commentaire) =>
+    sb.rpc("noter_tentative", { p_tentative: t.id, p_note: note, p_commentaire: commentaire })));
+  return carte;
+}
+
+/** Les deux champs de correction et leur bouton, identiques des deux côtés. */
+function zoneCorrection(note, commentaire, enregistrer) {
+  const retour = document.createElement("div");
+  retour.className = "retour";
+  const fNote = champ({ label: "Note ou appréciation", value: note || "", placeholder: "16/20 · Acquis · À revoir…" });
+  const fComm = champ({ label: "Commentaire", type: "textarea", value: commentaire || "" });
+  const btn = document.createElement("button");
+  btn.className = "btn btn-accent btn-sm";
+  btn.style.alignSelf = "flex-start";
+  btn.textContent = "Enregistrer la correction";
+  btn.onclick = async () => {
+    btn.disabled = true;
+    const { error } = await enregistrer(fNote.ctrl.value.trim(), fComm.ctrl.value);
+    btn.disabled = false;
+    if (error) return toast(messageErreur(error), "erreur");
+    toast("Correction envoyée à l'apprenant.");
+    await rafraichir();
+  };
+  retour.append(fNote, fComm, btn);
+  return retour;
 }
 
 /* ------------------------------------------------------------------ */

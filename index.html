@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="logo-icone.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=18">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
 
@@ -34,9 +34,9 @@
 <div class="gate" id="gate" hidden>
   <div class="gate-card">
     <div class="gate-head">
-      <img class="gate-logo" src="logo.png" alt="Ça va disjoncter !" width="569" height="589">
+      <img class="gate-logo" src="logo.png" alt="Ça va disjoncter !" width="640" height="713">
       <p class="gate-sub">Plateforme pédagogique · Électricité domotique</p>
-      <p class="gate-version">Version 18</p>
+      <p class="gate-version">Version 21</p>
     </div>
 
     <!-- première installation : aucun compte n'existe encore -->
@@ -119,25 +119,25 @@
 
     <nav class="tabs" id="nav">
       <div class="nav-sect">Navigation</div>
-      <button type="button" data-tab="accueil"><span class="ic">🏠</span><span class="label">Accueil</span></button>
-      <button type="button" data-tab="classes" data-for="formateur"><span class="ic">🎓</span><span class="label">Classes</span></button>
-      <button type="button" data-tab="exercices"><span class="ic">🧰</span><span class="label">Travail à rendre</span></button>
-      <button type="button" data-tab="mestravaux" data-for="apprenant"><span class="ic">📤</span><span class="label">Mes travaux</span></button>
-      <button type="button" data-tab="examens"><span class="ic">⏱️</span><span class="label">Mode examen</span></button>
-      <button type="button" data-tab="mesresultats" data-for="apprenant"><span class="ic">📈</span><span class="label">Mes résultats</span></button>
+      <button type="button" data-tab="accueil"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg><span class="label">Accueil</span></button>
+      <button type="button" data-tab="classes" data-for="formateur"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 9L12 4 2 9l10 5 10-5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg><span class="label">Classes</span></button>
+      <button type="button" data-tab="exercices"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="label">Travail à rendre</span></button>
+      <button type="button" data-tab="mestravaux" data-for="apprenant"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span class="label">Mes travaux</span></button>
+      <button type="button" data-tab="examens"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg><span class="label">Mode examen</span></button>
+      <button type="button" data-tab="mesresultats" data-for="apprenant"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg><span class="label">Mes résultats</span></button>
 
       <div class="nav-sect">Documentation</div>
       <div id="nav-rubriques"></div>
 
       <div class="nav-sect formateur-only">Enseignant</div>
-      <button type="button" data-tab="rubriques" data-for="formateur"><span class="ic">🗂️</span><span class="label">Rubriques</span></button>
-      <button type="button" data-tab="travaux" data-for="formateur"><span class="ic">📥</span><span class="label">Travaux reçus</span></button>
-      <button type="button" data-tab="eleves" data-for="formateur"><span class="ic">👥</span><span class="label">Élèves</span></button>
+      <button type="button" data-tab="rubriques" data-for="formateur"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="label">Rubriques</span></button>
+      <button type="button" data-tab="travaux" data-for="formateur"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span class="label">Travaux reçus</span></button>
+      <button type="button" data-tab="eleves" data-for="formateur"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg><span class="label">Élèves</span></button>
     </nav>
 
     <div class="rail-foot">
       <button type="button" class="logout" id="btn-logout">Déconnexion</button>
-      <div class="rail-version">Version 18</div>
+      <div class="rail-version">Version 21</div>
     </div>
   </aside>
 
@@ -308,7 +308,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="config.js?v=18"></script>
-<script type="module" src="app.js?v=18"></script>
+<script src="config.js?v=21"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>
