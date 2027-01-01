@@ -1109,15 +1109,23 @@ function allerA(onglet) {
    Réduit à 66 px, il ne montre que des icônes et des initiales. Le
    bouton ☰ l'ouvre le temps de lire les intitulés, puis il se referme
    dès qu'on a choisi : on ne laisse pas un menu manger l'écran. */
-function replierRail() {
-  $("#rail").classList.remove("ouvert");
-  $("#voile").hidden = true;
-  $("#btn-menu").setAttribute("aria-expanded", "false");
-}
-function basculerRail() {
-  const ouvert = $("#rail").classList.toggle("ouvert");
+/* Le menu couvre tout l'écran du téléphone : le bouton est le seul
+   geste de fermeture possible, il doit donc le dire. Trois barres
+   veulent dire « ouvrir », une croix veut dire « fermer ». */
+function etatRail(ouvert) {
+  const b = $("#btn-menu");
+  $("#rail").classList.toggle("ouvert", ouvert);
   $("#voile").hidden = !ouvert;
-  $("#btn-menu").setAttribute("aria-expanded", ouvert ? "true" : "false");
+  b.setAttribute("aria-expanded", ouvert ? "true" : "false");
+  b.textContent = ouvert ? "✕" : "☰";
+  const quoi = ouvert ? "Fermer le menu" : "Afficher le menu";
+  b.setAttribute("aria-label", quoi);
+  b.title = quoi;
+}
+function replierRail() { etatRail(false); }
+function ouvrirRail() { etatRail(true); }
+function basculerRail() {
+  if ($("#rail").classList.contains("ouvert")) replierRail(); else ouvrirRail();
 }
 $("#btn-menu").onclick = basculerRail;
 $("#voile").onclick = replierRail;
@@ -3243,6 +3251,11 @@ async function demarrer() {
     $("#loader").hidden = true;
     $("#app").hidden = false;
     allerA("accueil");
+    // Sur un téléphone, on ouvre le menu d'emblée : la barre de gauche
+    // n'y est pas visible, et l'accueil n'est qu'un tableau de bord par
+    // lequel il fallait passer avant de pouvoir choisir où aller.
+    // Sur un écran large, la barre est déjà là en permanence.
+    if (window.matchMedia("(max-width: 820px)").matches) ouvrirRail();
   } catch (e) {
     $("#loader").hidden = true;
     $("#gate").hidden = false;
